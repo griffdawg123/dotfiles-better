@@ -49,6 +49,7 @@ NEVER_BASH = [
     r"\b(npm|pnpm|yarn)\s+\S*\s*-g\b", r"\bpip3?\s+install\b.*--break-system", r"\bdocker\b", r"\bkill(all)?\b",
     r">\s*/(etc|dev|usr|boot|var)\b", r"\beval\b", r"\bbase64\b.*-d",
 ]
+SAFE_REDIRECT = re.compile(r"\d*>>?\s*/dev/(null|stderr|stdout)\b|\d*>&\d")
 NEVER_PATH = [r"/\.ssh\b", r"/\.aws\b", r"/\.gnupg\b", r"/\.config/(gh|git)\b", r"\.env(\.|$)", r"credential", r"id_(rsa|ed25519)",
               r"secret", r"\.netrc", r"\.claude/settings"]
 
@@ -115,7 +116,11 @@ def handle_event(event, p):
                 if a.get("worker") and nt != "permission_prompt":
                     ntfy(f"{a['project']} needs you", p.get("message", "needs input"), priority="high", tags="speech_balloon")
         elif event == "Stop":
+            was_working = a.get("state") != "idle"
             set_state(a, "idle", "finished")
+            if a.get("worker") and a["worker"] != "scrum" and was_working and scrum_alive():
+                name = re.sub(r"[^A-Za-z0-9_-]", "", a["worker"])[:40]
+                threading.Thread(target=ping_scrum, args=(f"[agentdeck] Worker {name} has stopped and is idle. Call read_output for it, then report to the user: status, what changed, branch, anything blocked.",), daemon=True).start()
             if a.get("worker") and a["worker"] != "scrum" and CFG.get("notify_done", True):
                 ntfy(f"{a['project']} finished", a.get("detail") or "worker is idle", tags="white_check_mark")
         elif event == "SessionEnd":
@@ -163,6 +168,7 @@ def delegable(p, cwd):
     ti = p.get("tool_input") or {}
     if tool == "Bash":
         cmd = ti.get("command", "")
+        cmd = SAFE_REDIRECT.sub(" ", cmd)  # `2>/dev/null`, `>&2` etc. are harmless
         for pat in NEVER_BASH + pol.get("bash_patterns", []):
             if re.search(pat, cmd):
                 return False, f"command matches protected pattern {pat}"
@@ -184,13 +190,14 @@ def scrum_alive():
     return subprocess.run(["tmux", "has-session", "-t", f"={SCRUM_SESSION}"], capture_output=True).returncode == 0
 
 
-def ping_scrum():
+def ping_scrum(msg=None):
     """Fixed text only: nothing worker-controlled is ever typed into the scrum master's terminal."""
     global last_scrum_ping
-    if now() - last_scrum_ping < 3:
-        return
-    last_scrum_ping = now()
-    msg = "[agentdeck] Permission request(s) await your review. Call get_pending_requests, then approve_request, deny_request or escalate_request for each."
+    if msg is None:
+        if now() - last_scrum_ping < 3:
+            return
+        last_scrum_ping = now()
+        msg = "[agentdeck] Permission request(s) await your review. Call get_pending_requests, then approve_request, deny_request or escalate_request for each."
     subprocess.run(["tmux", "send-keys", "-t", SCRUM_SESSION, "-l", msg], capture_output=True)
     time.sleep(0.3)
     subprocess.run(["tmux", "send-keys", "-t", SCRUM_SESSION, "Enter"], capture_output=True)

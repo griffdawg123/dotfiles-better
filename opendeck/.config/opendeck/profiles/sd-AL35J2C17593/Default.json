@@ -399,21 +399,21 @@
         ],
         "disable_automatic_states": false,
         "encoder": null,
-        "icon": "plugins/com.amansprojects.starterpack.sdPlugin/icons/runCommand",
-        "name": "Run Command",
+        "icon": "plugins/com.amansprojects.starterpack.sdPlugin/icons/switchProfile",
+        "name": "Switch Profile",
         "plugin": "com.amansprojects.starterpack.sdPlugin",
-        "property_inspector": "plugins/com.amansprojects.starterpack.sdPlugin/propertyInspector/runCommand.html",
+        "property_inspector": "plugins/com.amansprojects.starterpack.sdPlugin/propertyInspector/switchProfile.html",
         "states": [
           {
             "alignment": "middle",
             "background_colour": "#000000",
             "colour": "#FFFFFF",
             "family": "Liberation Sans",
-            "image": "plugins/com.amansprojects.starterpack.sdPlugin/icons/runCommand",
+            "image": "deck-icons/agents.png",
             "image_override": null,
             "image_scale": 100,
             "name": "",
-            "show": true,
+            "show": false,
             "size": 16,
             "stroke_colour": "#000000",
             "stroke_size": 3,
@@ -424,16 +424,16 @@
           }
         ],
         "supported_in_multi_actions": true,
-        "tooltip": "Run a command",
-        "uuid": "com.amansprojects.starterpack.runcommand",
+        "tooltip": "Switch the selected profile",
+        "uuid": "com.amansprojects.starterpack.switchprofile",
         "visible_in_action_list": true
       },
       "children": null,
       "context": "Keypad.6.0",
       "current_state": 0,
       "settings": {
-        "down": "$HOME/.local/bin/deck/exec hyprpicker -a",
-        "show": false
+        "device": "sd-AL35J2C17593",
+        "profile": "Agents"
       },
       "states": [
         {
@@ -441,7 +441,7 @@
           "background_colour": "#000000",
           "colour": "#FFFFFF",
           "family": "Liberation Sans",
-          "image": "deck-icons/picker.png",
+          "image": "deck-icons/agents.png",
           "image_override": null,
           "image_scale": 100,
           "name": "",

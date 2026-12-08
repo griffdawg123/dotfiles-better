@@ -1,7 +1,7 @@
 os_family: arch
 zsh_prompt: p10k
 
-arch_packages: "{{ cli_arch + hyprland_arch + ['network-manager-applet', 'opendeck', 'hyprpicker'] }}"
+arch_packages: "{{ cli_arch + hyprland_arch + ['network-manager-applet', 'opendeck', 'hyprpicker', 'python-pillow'] }}"
 yay_packages: "{{ p10k_arch_yay }}"
 
 stow_packages:
@@ -17,3 +17,4 @@ stow_packages:
   - quickshell
   - hypr
   - opendeck
+  - agentdeck

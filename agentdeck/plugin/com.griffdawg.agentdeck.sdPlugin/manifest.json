@@ -1,0 +1,183 @@
+{
+  "Name": "agentdeck",
+  "Version": "0.1.0",
+  "Author": "griffdawg",
+  "Description": "Claude Code agent control",
+  "Icon": "icons/plugin",
+  "Category": "agentdeck",
+  "SDKVersion": 2,
+  "CodePathLin": "agentdeck-plugin",
+  "CodePath": "agentdeck-plugin",
+  "OS": [
+    {
+      "Platform": "linux"
+    }
+  ],
+  "Actions": [
+    {
+      "UUID": "com.griffdawg.agentdeck.agent1",
+      "Name": "Agent 1",
+      "Icon": "icons/action",
+      "Tooltip": "Shows state of agent slot 1",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icons/action",
+          "TitleAlignment": "middle"
+        }
+      ]
+    },
+    {
+      "UUID": "com.griffdawg.agentdeck.agent2",
+      "Name": "Agent 2",
+      "Icon": "icons/action",
+      "Tooltip": "Shows state of agent slot 2",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icons/action",
+          "TitleAlignment": "middle"
+        }
+      ]
+    },
+    {
+      "UUID": "com.griffdawg.agentdeck.agent3",
+      "Name": "Agent 3",
+      "Icon": "icons/action",
+      "Tooltip": "Shows state of agent slot 3",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icons/action",
+          "TitleAlignment": "middle"
+        }
+      ]
+    },
+    {
+      "UUID": "com.griffdawg.agentdeck.agent4",
+      "Name": "Agent 4",
+      "Icon": "icons/action",
+      "Tooltip": "Shows state of agent slot 4",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icons/action",
+          "TitleAlignment": "middle"
+        }
+      ]
+    },
+    {
+      "UUID": "com.griffdawg.agentdeck.agent5",
+      "Name": "Agent 5",
+      "Icon": "icons/action",
+      "Tooltip": "Shows state of agent slot 5",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icons/action",
+          "TitleAlignment": "middle"
+        }
+      ]
+    },
+    {
+      "UUID": "com.griffdawg.agentdeck.agent6",
+      "Name": "Agent 6",
+      "Icon": "icons/action",
+      "Tooltip": "Shows state of agent slot 6",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icons/action",
+          "TitleAlignment": "middle"
+        }
+      ]
+    },
+    {
+      "UUID": "com.griffdawg.agentdeck.approve",
+      "Name": "Approve",
+      "Icon": "icons/action",
+      "Tooltip": "Allow the oldest pending request",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icons/action",
+          "TitleAlignment": "middle"
+        }
+      ]
+    },
+    {
+      "UUID": "com.griffdawg.agentdeck.deny",
+      "Name": "Deny",
+      "Icon": "icons/action",
+      "Tooltip": "Deny the oldest pending request",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icons/action",
+          "TitleAlignment": "middle"
+        }
+      ]
+    },
+    {
+      "UUID": "com.griffdawg.agentdeck.pending",
+      "Name": "Pending request",
+      "Icon": "icons/action",
+      "Tooltip": "Shows the oldest pending request",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icons/action",
+          "TitleAlignment": "middle"
+        }
+      ]
+    },
+    {
+      "UUID": "com.griffdawg.agentdeck.scrum",
+      "Name": "Scrum master",
+      "Icon": "icons/action",
+      "Tooltip": "Open (or start) the scrum master terminal",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icons/action",
+          "TitleAlignment": "middle"
+        }
+      ]
+    },
+    {
+      "UUID": "com.griffdawg.agentdeck.next",
+      "Name": "Next waiting",
+      "Icon": "icons/action",
+      "Tooltip": "Jump to the next waiting agent",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "icons/action",
+          "TitleAlignment": "middle"
+        }
+      ]
+    }
+  ]
+}

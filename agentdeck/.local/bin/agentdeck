@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""agentdeck CLI: list | watch | log | allow [id] | deny [id]"""
+import json, os, sys, time, urllib.request
+base = os.environ.get("AGENTDECK_URL", "http://127.0.0.1:9210")
+ICON = {"working": "●", "waiting": "▲", "idle": "○"}
+
+def get(path):
+    return json.load(urllib.request.urlopen(base + path, timeout=3))
+
+def post(path, obj):
+    r = urllib.request.Request(base + path, json.dumps(obj).encode(), {"Content-Type": "application/json"})
+    return json.load(urllib.request.urlopen(r, timeout=3))
+
+def show(s):
+    for a in s["agents"]:
+        print(f"{ICON.get(a['state'],'?')} {a['state']:<8} {a['project']:<20} {a['age']:>5}s  {a['detail']}")
+    for p in s["pending"]:
+        print(f"  ? [{p['id']}] {p['project']}: {p['tool']} {p['summary']}")
+    if not s["agents"]:
+        print("(no agents)")
+
+cmd = sys.argv[1] if len(sys.argv) > 1 else "list"
+try:
+    if cmd == "list":
+        show(get("/state"))
+    elif cmd == "watch":   # attending: enables permission brokering while open
+        while True:
+            s = get("/state?attend=1"); print("\033[2J\033[H", end=""); show(s); time.sleep(1)
+    elif cmd == "log":
+        for d in get("/state")["decisions"]:
+            print(f"{time.strftime('%H:%M:%S', time.localtime(d['time']))} {d['decision']:<8} {d['by']:<7} {d['worker']}: {d['tool']} {d['summary'][:60]}  {d['reason']}")
+    elif cmd in ("allow", "deny"):
+        print(post("/decide", {"id": sys.argv[2] if len(sys.argv) > 2 else "oldest", "decision": cmd}))
+    else:
+        print(__doc__)
+except (KeyboardInterrupt, BrokenPipeError):
+    pass
+except Exception as e:
+    print(f"agentdeckd not reachable: {e}", file=sys.stderr); sys.exit(1)

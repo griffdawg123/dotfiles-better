@@ -1,0 +1,6 @@
+# plugin/ is copied into ~/.config/opendeck/plugins by ansible (OpenDeck needs
+# a real directory there); config.example.json is documentation. This file
+# replaces stow's default ignore list, so README is repeated.
+^/README.*
+^/plugin
+^/config\.example\.json

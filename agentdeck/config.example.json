@@ -1,0 +1,7 @@
+{
+  "ntfy_url": "http://NTFY_HOST:8080/agentdeck-RANDOM",
+  "public_url": "http://THIS_MACHINE_TAILSCALE_IP:9210",
+  "listen_extra": ["THIS_MACHINE_TAILSCALE_IP"],
+  "notify_delay": 20,
+  "notify_done": true
+}

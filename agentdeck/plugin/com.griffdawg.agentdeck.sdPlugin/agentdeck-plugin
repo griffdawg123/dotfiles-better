@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""OpenDeck/Stream Deck-SDK plugin for agentdeck. Stdlib + Pillow; speaks WebSocket by hand."""
+import base64, io, json, os, socket, struct, sys, threading, time, urllib.request
+from PIL import Image, ImageDraw, ImageFont
+
+BASE = os.environ.get("AGENTDECK_URL", "http://127.0.0.1:9210")
+UUID = "com.griffdawg.agentdeck"
+SZ = 144
+COL = {"working": (47, 111, 237), "waiting": (245, 166, 35), "idle": (46, 158, 91), "none": (28, 28, 32)}
+FONTS = ["/usr/share/fonts/liberation/LiberationSans-Bold.ttf", "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf"]
+
+
+def font(size):
+    for f in FONTS:
+        try:
+            return ImageFont.truetype(f, size)
+        except Exception:
+            pass
+    return ImageFont.load_default()
+
+
+# ---- minimal websocket client ------------------------------------------------
+class WS:
+    def __init__(self, port):
+        self.s = socket.create_connection(("127.0.0.1", port))
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.s.sendall((f"GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\n"
+                        f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            c = self.s.recv(1024)
+            if not c:
+                raise ConnectionError("handshake failed")
+            buf += c
+        self.buf = buf.split(b"\r\n\r\n", 1)[1]
+        self.lock = threading.Lock()
+
+    def _read(self, n):
+        while len(self.buf) < n:
+            c = self.s.recv(65536)
+            if not c:
+                raise ConnectionError("closed")
+            self.buf += c
+        out, self.buf = self.buf[:n], self.buf[n:]
+        return out
+
+    def send(self, obj, op=1, raw=None):
+        data = raw if raw is not None else json.dumps(obj).encode()
+        hdr = bytes([0x80 | op])
+        n = len(data)
+        hdr += bytes([0x80 | n]) if n < 126 else bytes([0x80 | 126]) + struct.pack(">H", n) if n < 65536 else bytes([0x80 | 127]) + struct.pack(">Q", n)
+        mask = os.urandom(4)
+        body = bytes(b ^ mask[i % 4] for i, b in enumerate(data))
+        with self.lock:
+            self.s.sendall(hdr + mask + body)
+
+    def recv(self):
+        msg = b""
+        while True:
+            b0, b1 = self._read(2)
+            op, n = b0 & 0x0F, b1 & 0x7F
+            if n == 126:
+                n = struct.unpack(">H", self._read(2))[0]
+            elif n == 127:
+                n = struct.unpack(">Q", self._read(8))[0]
+            data = self._read(n)
+            if op == 8:
+                raise ConnectionError("closed")
+            if op == 9:
+                self.send(None, op=10, raw=data)
+                continue
+            if op in (0, 1, 2):
+                msg += data
+                if b0 & 0x80:
+                    return json.loads(msg)
+
+
+# ---- rendering ---------------------------------------------------------------
+def png_uri(img):
+    b = io.BytesIO()
+    img.save(b, "PNG")
+    return "data:image/png;base64," + base64.b64encode(b.getvalue()).decode()
+
+
+def scale(c, f):
+    return tuple(int(v * f) for v in c)
+
+
+def wrap(draw, text, f, width, maxlines):
+    lines, cur = [], ""
+    for w in text.split():
+        t = (cur + " " + w).strip()
+        if draw.textlength(t, font=f) <= width:
+            cur = t
+        else:
+            if cur:
+                lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
+    return lines[:maxlines]
+
+
+def centered(d, text, y, f, fill, maxw=SZ - 12):
+    while d.textlength(text, font=f) > maxw and len(text) > 1:
+        text = text[:-1]
+    d.text(((SZ - d.textlength(text, font=f)) / 2, y), text, font=f, fill=fill)
+
+
+def fmt_age(s):
+    return f"{s}s" if s < 60 else f"{s // 60}m" if s < 3600 else f"{s // 3600}h"
+
+
+def render_agent(a, tick):
+    st = a["state"] if a else "none"
+    base = COL[st]
+    if st == "waiting":
+        base = scale(base, 1.0 if tick % 2 == 0 else 0.55)
+    img = Image.new("RGB", (SZ, SZ), scale(base, 0.35) if st != "waiting" else scale(base, 0.5))
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, SZ - 1, 18], fill=base)
+    if a:
+        centered(d, a["project"], 36, font(26), (255, 255, 255))
+        centered(d, {"working": "working", "waiting": "WAITING", "idle": "idle"}[st], 74, font(22), (255, 255, 255))
+        centered(d, fmt_age(a["age"]), 106, font(24), (230, 230, 230))
+    else:
+        centered(d, "-", 52, font(40), (90, 90, 95))
+    return img
+
+
+def render_button(label, sub, color, active):
+    c = color if active else (60, 60, 66)
+    img = Image.new("RGB", (SZ, SZ), scale(c, 0.35 if active else 0.5))
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, SZ - 1, 18], fill=c)
+    centered(d, label, 44, font(34), (255, 255, 255) if active else (130, 130, 135))
+    if sub:
+        centered(d, sub, 96, font(20), (235, 235, 235) if active else (120, 120, 125))
+    return img
+
+
+def render_scrum(a, tick):
+    if not a:
+        img = Image.new("RGB", (SZ, SZ), (30, 30, 40))
+        d = ImageDraw.Draw(img)
+        d.rectangle([0, 0, SZ - 1, 18], fill=(110, 90, 200))
+        centered(d, "SCRUM", 44, font(32), (200, 190, 240))
+        centered(d, "tap to start", 96, font(20), (140, 135, 170))
+        return img
+    img = render_agent(a, tick)
+    d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, SZ - 1, 18], fill=(110, 90, 200))
+    return img
+
+
+def render_info(p, n):
+    img = Image.new("RGB", (SZ, SZ), (22, 22, 26))
+    d = ImageDraw.Draw(img)
+    if not p:
+        centered(d, "all clear", 56, font(24), (110, 110, 115))
+        return img
+    scrum = p.get("stage") == "scrum"
+    d.rectangle([0, 0, SZ - 1, 18], fill=(110, 90, 200) if scrum else COL["waiting"])
+    if scrum:
+        d.text((6, 1), "scrum reviewing", font=font(15), fill=(255, 255, 255))
+    f = font(16)
+    d.text((6, 22), f"{p['project']} · {p['tool']}"[:14], font=font(17), fill=(245, 166, 35))
+    for i, line in enumerate(wrap(d, p["summary"].replace("/", "/ "), f, SZ - 12, 5)):
+        d.text((6, 46 + i * 19), line.replace("/ ", "/"), font=f, fill=(235, 235, 235))
+    if n > 1:
+        d.text((SZ - 30, 4), f"+{n-1}", font=font(16), fill=(0, 0, 0))
+    return img
+
+
+# ---- plugin ------------------------------------------------------------------
+class Plugin:
+    def __init__(self, ws):
+        self.ws, self.ctx, self.state, self.tick = ws, {}, {"agents": [], "pending": []}, 0
+        self.last = {}
+
+    def action_kind(self, uuid):
+        return uuid.rsplit(".", 1)[-1]
+
+    def set_image(self, ctx, img):
+        uri = png_uri(img)
+        if self.last.get(ctx) != uri:
+            self.last[ctx] = uri
+            self.ws.send({"event": "setImage", "context": ctx, "payload": {"image": uri, "target": 0, "state": 0}})
+
+    def agent_slots(self):
+        return [a for a in self.state["agents"] if a.get("worker") != "scrum"]
+
+    def draw(self):
+        ag, pend = self.agent_slots(), self.state["pending"]
+        for ctx, uuid in self.ctx.items():
+            k = self.action_kind(uuid)
+            if k.startswith("agent") and k[5:].isdigit():
+                i = int(k[5:]) - 1
+                self.set_image(ctx, render_agent(ag[i] if i < len(ag) else None, self.tick))
+            elif k == "approve":
+                self.set_image(ctx, render_button("ALLOW", f"{len(pend)} pending" if pend else "", (46, 158, 91), bool(pend)))
+            elif k == "deny":
+                self.set_image(ctx, render_button("DENY", "", (214, 60, 60), bool(pend)))
+            elif k == "scrum":
+                sc = next((a for a in self.state["agents"] if a.get("worker") == "scrum"), None)
+                self.set_image(ctx, render_scrum(sc, self.tick))
+            elif k == "next":
+                n = sum(1 for a in ag if a["state"] == "waiting")
+                self.set_image(ctx, render_button("NEXT", f"{n} waiting" if n else "", (245, 166, 35), n > 0))
+            elif k == "pending":
+                self.set_image(ctx, render_info(pend[0] if pend else None, len(pend)))
+
+    def poll_loop(self):
+        while True:
+            try:
+                path = "/state?attend=1" if self.ctx else "/state"
+                self.state = json.load(urllib.request.urlopen(BASE + path, timeout=3))
+            except Exception:
+                self.state = {"agents": [], "pending": []}
+            if self.ctx:
+                self.tick += 1
+                try:
+                    self.draw()
+                except Exception as e:
+                    print("draw error", e, file=sys.stderr)
+            time.sleep(1)
+
+    def post(self, path, body):
+        req = urllib.request.Request(BASE + path, json.dumps(body).encode(), {"Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=15).read()
+
+    def decide(self, d):
+        req = urllib.request.Request(BASE + "/decide", json.dumps({"id": "oldest", "decision": d}).encode(),
+                                     {"Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=3).read()
+
+    def run(self):
+        threading.Thread(target=self.poll_loop, daemon=True).start()
+        while True:
+            m = self.ws.recv()
+            ev, ctx = m.get("event"), m.get("context")
+            if ev == "willAppear":
+                self.ctx[ctx] = m["action"]
+                self.last.pop(ctx, None)
+            elif ev == "willDisappear":
+                self.ctx.pop(ctx, None)
+            elif ev == "keyDown":
+                k = self.action_kind(m["action"])
+                try:
+                    if k.startswith("agent") and k[5:].isdigit():
+                        i = int(k[5:]) - 1
+                        slots = self.agent_slots()
+                        if i < len(slots):
+                            self.post("/focus", {"id": slots[i]["id"]})
+                    elif k == "scrum":
+                        self.post("/scrum/open", {})
+                    elif k == "next":
+                        w = next((a for a in self.agent_slots() if a["state"] == "waiting"), None)
+                        if w:
+                            self.post("/focus", {"id": w["id"]})
+                    elif k in ("approve", "deny"):
+                        self.decide("allow" if k == "approve" else "deny")
+                except Exception:
+                    self.ws.send({"event": "showAlert", "context": ctx})
+
+
+def main():
+    a = sys.argv[1:]
+    port, uuid, reg = int(a[a.index("-port") + 1]), a[a.index("-pluginUUID") + 1], a[a.index("-registerEvent") + 1]
+    ws = WS(port)
+    ws.send({"event": reg, "uuid": uuid})
+    Plugin(ws).run()
+
+
+if __name__ == "__main__":
+    main()

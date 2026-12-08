@@ -29,3 +29,30 @@
     dest: "{{ ansible_facts.env.HOME }}/.config/opendeck/deck-icons/"
     mode: "0644"
   when: "'opendeck' in stow_packages"
+
+# agentdeck: Stream Deck agent mode for Claude Code (see agentdeck/README.md).
+# OpenDeck runs plugins from a real directory, so the plugin is copied rather
+# than stowed; restart OpenDeck to pick up a changed plugin.
+- name: Install the agentdeck OpenDeck plugin
+  ansible.builtin.copy:
+    src: "{{ dotfiles_dir }}/agentdeck/plugin/com.griffdawg.agentdeck.sdPlugin/"
+    dest: "{{ ansible_facts.env.HOME }}/.config/opendeck/plugins/com.griffdawg.agentdeck.sdPlugin/"
+    mode: preserve
+  when: "'agentdeck' in stow_packages and 'opendeck' in stow_packages"
+
+- name: Register the agentdeck hooks in ~/.claude/settings.json
+  ansible.builtin.command: "{{ ansible_facts.env.HOME }}/.local/bin/agentdeck-lib/install-hooks"
+  register: agentdeck_hooks
+  changed_when: "'CHANGED' in agentdeck_hooks.stdout"
+  when: "'agentdeck' in stow_packages and not ansible_check_mode"
+
+- name: Run the agentdeck daemon
+  ansible.builtin.systemd_service:
+    name: agentdeckd
+    scope: user
+    enabled: true
+    state: started
+    daemon_reload: true
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.user_uid }}"
+  when: "'agentdeck' in stow_packages and not ansible_check_mode"

@@ -5,7 +5,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 s=ad-scrum
 if ! tmux has-session -t "=$s" 2>/dev/null; then
     tmux new-session -d -s "$s" -c "$here/scrum" -e AGENTDECK_WORKER=scrum -x 200 -y 50 -- \
-        claude --permission-mode default --mcp-config "$here/scrum/mcp.json" \
+        claude --permission-mode auto --mcp-config "$here/scrum/mcp.json" \
         --allowedTools "mcp__agentdeck__*" \
         "Bash(gh issue view:*)" "Bash(gh issue list:*)" "Bash(gh pr view:*)" "Bash(gh pr list:*)" "Bash(gh pr diff:*)" \
         "Bash(gh pr checks:*)" "Bash(gh repo view:*)" "Bash(git status:*)" "Bash(git log:*)" "Bash(git diff:*)" \

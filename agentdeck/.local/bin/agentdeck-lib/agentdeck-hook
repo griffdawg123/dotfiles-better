@@ -4,7 +4,7 @@ Fails open: if the daemon is down, prints nothing and exits 0."""
 import os, sys, urllib.request
 event = sys.argv[1] if len(sys.argv) > 1 else "Unknown"
 base = os.environ.get("AGENTDECK_URL", "http://127.0.0.1:9210")
-timeout = 125 if event == "PermissionRequest" else 3
+timeout = 320 if event == "PermissionRequest" else 3
 try:
     raw = sys.stdin.buffer.read()
     try:

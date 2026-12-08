@@ -14,7 +14,7 @@ import workers as W
 
 HOST = os.environ.get("AGENTDECK_HOST", "127.0.0.1")
 PORT = int(os.environ.get("AGENTDECK_PORT", "9210"))
-PERM_TIMEOUT = float(os.environ.get("AGENTDECK_PERM_TIMEOUT", "110"))
+PERM_TIMEOUT = float(os.environ.get("AGENTDECK_PERM_TIMEOUT", "300"))
 ATTEND_WINDOW = 15.0   # a client polling /state?attend=1 within this counts as attending
 STALE_AFTER = 6 * 3600
 POLICY_PATH = os.path.expanduser("~/.config/agentdeck/policy.json")

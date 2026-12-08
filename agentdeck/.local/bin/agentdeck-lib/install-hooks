@@ -17,7 +17,7 @@ before = json.dumps(s, sort_keys=True)
 for ev in EVENTS:
     groups = [g for g in hooks.get(ev, []) if not any("agentdeck-hook" in h.get("command", "") for h in g.get("hooks", []))]
     if "--remove" not in sys.argv:
-        groups.append({"hooks": [{"type": "command", "command": f"{hook} {ev}", "timeout": 130 if ev == "PermissionRequest" else 5}]})
+        groups.append({"hooks": [{"type": "command", "command": f"{hook} {ev}", "timeout": 330 if ev == "PermissionRequest" else 5}]})
     if groups:
         hooks[ev] = groups
     else:

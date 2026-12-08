@@ -217,6 +217,8 @@ def policy_allows(p):
         return True
     if tool == "Bash":
         cmd = (p.get("tool_input") or {}).get("command", "")
+        if re.search(r"[;&|`$()<>\n]", cmd):  # a prefix must never vouch for a chained/substituted command
+            return False
         return any(cmd == c or cmd.startswith(c + " ") for c in pol.get("allow_bash_prefixes", []))
     return False
 

@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Start (or attach to) the scrum-master session in tmux.
 set -euo pipefail
-here=$(dirname "$(readlink -f "$0")")
+here=$(cd "$(dirname "$0")" && pwd)
 s=ad-scrum
-mcp=$(printf '{"mcpServers":{"agentdeck":{"command":"%s/agentdeck-mcp"}}}' "$here")
 if ! tmux has-session -t "=$s" 2>/dev/null; then
     tmux new-session -d -s "$s" -c "$here/scrum" -e AGENTDECK_WORKER=scrum -x 200 -y 50 -- \
-        claude --permission-mode default --mcp-config "$mcp" \
-        --allowedTools "mcp__agentdeck__*" --disallowedTools "Edit" "Write" "NotebookEdit"
+        claude --permission-mode default --mcp-config "$here/scrum/mcp.json" \
+        --allowedTools "mcp__agentdeck__*" \
+        "Bash(gh issue view:*)" "Bash(gh issue list:*)" "Bash(gh pr view:*)" "Bash(gh pr list:*)" "Bash(gh pr diff:*)" \
+        "Bash(gh pr checks:*)" "Bash(gh repo view:*)" "Bash(git status:*)" "Bash(git log:*)" "Bash(git diff:*)" \
+        "Bash(git branch:*)" "Bash(git worktree list:*)" \
+        --disallowedTools "Edit" "Write" "NotebookEdit"
 fi
 if [[ ${1:-} != --detach ]]; then exec tmux attach -t "=$s"; fi

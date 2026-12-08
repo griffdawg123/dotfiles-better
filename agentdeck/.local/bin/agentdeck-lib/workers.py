@@ -36,7 +36,20 @@ def _watch_trust(name):
             return
 
 
-def spawn(name, repo, task, model=None, permission_mode="default"):
+def default_base(repo):
+    """Branch workers from the remote default branch (after a fetch) when there is one, else HEAD."""
+    if run("git", "-C", repo, "remote", check=False).strip():
+        run("git", "-C", repo, "fetch", "--quiet", "origin", check=False)
+        ref = run("git", "-C", repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD", check=False).strip()
+        if ref:
+            return ref
+        for cand in ("origin/main", "origin/master"):
+            if run("git", "-C", repo, "rev-parse", "--verify", "--quiet", cand, check=False).strip():
+                return cand
+    return "HEAD"
+
+
+def spawn(name, repo, task, model=None, permission_mode="default", base=None):
     if not NAME_RE.match(name or ""):
         raise ValueError("name must be lowercase letters, digits, hyphens (max 31)")
     if name in workers and alive(name):
@@ -51,7 +64,8 @@ def spawn(name, repo, task, model=None, permission_mode="default"):
     branch = f"agentdeck/{name}"
     if os.path.exists(cwd):
         raise ValueError(f"worktree {cwd} already exists (previous worker?)")
-    run("git", "-C", repo, "worktree", "add", "-b", branch, cwd)
+    base = base or default_base(repo)
+    run("git", "-C", repo, "worktree", "add", "-b", branch, cwd, base)
     cmd = ["claude", "--permission-mode", permission_mode]
     if model:
         cmd += ["--model", model]
@@ -59,7 +73,7 @@ def spawn(name, repo, task, model=None, permission_mode="default"):
     run("tmux", "new-session", "-d", "-s", session(name), "-c", cwd, "-x", "200", "-y", "50",
         "-e", f"AGENTDECK_WORKER={name}", "--", *cmd)
     workers[name] = {"name": name, "repo": repo, "cwd": cwd, "branch": branch, "task": task[:300],
-                     "model": model or "default", "permission_mode": permission_mode, "created": time.time()}
+                     "base": base, "model": model or "default", "permission_mode": permission_mode, "created": time.time()}
     threading.Thread(target=_watch_trust, args=(name,), daemon=True).start()
     return {**workers[name], "attach": f"tmux attach -t {session(name)}"}
 

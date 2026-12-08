@@ -498,7 +498,7 @@ class H(BaseHTTPRequestHandler):
         parts = path.strip("/").split("/")   # workers[/<name>/<action>]
         try:
             if len(parts) == 1:
-                return self.send(200, {"worker": W.spawn(b.get("name"), b.get("repo"), b.get("task", ""), b.get("model"), b.get("permission_mode", "default"))})
+                return self.send(200, {"worker": W.spawn(b.get("name"), b.get("repo"), b.get("task", ""), b.get("model"), b.get("permission_mode", "default"), b.get("base"))})
             name, act = parts[1], parts[2] if len(parts) > 2 else ""
             if act == "message":
                 return self.send(200, {"result": W.message(name, b.get("text", ""))})

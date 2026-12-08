@@ -241,7 +241,7 @@ def permission_request(a, p):
         return {}
     rid = uuid.uuid4().hex[:8]
     req = {"id": rid, "session_id": a["id"], "project": a["project"], "tool": tool,
-           "summary": str(summary)[:200], "input": json.dumps(ti)[:1500], "created": now(),
+           "summary": str(summary)[:600], "input": json.dumps(ti)[:1500], "created": now(),
            "event": threading.Event(), "decision": None, "by": "", "reason": "", "token": secrets.token_urlsafe(16),
            "stage": "scrum" if review else "human", "delegable": ok, "why_human": why,
            "worker_cwd": a.get("cwd", ""), "cancelled": False, "escalate": False}

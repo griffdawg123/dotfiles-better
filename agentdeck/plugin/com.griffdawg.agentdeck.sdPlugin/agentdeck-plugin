@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """OpenDeck/Stream Deck-SDK plugin for agentdeck. Stdlib + Pillow; speaks WebSocket by hand."""
+import re
 import base64, io, json, os, socket, struct, sys, threading, time, urllib.request
 from PIL import Image, ImageDraw, ImageFont
 
@@ -153,23 +154,57 @@ def render_scrum(a, tick):
     return img
 
 
-def render_info(p, n):
+def cmd_lines(d, text, f, width):
+    """Wrap a command for the key: a new line at each ; && || |, long words hard-broken by pixel width."""
+    text = re.sub(r"\s*(;|&&|\|\||\|)\s+", lambda m: "\n" + m.group(1) + " ", text.replace("\n", " ; "))
+    out = []
+    for seg in text.split("\n"):
+        cur = ""
+        for w in seg.split():
+            while d.textlength(w, font=f) > width:  # break an over-long word
+                k = len(w)
+                while k > 1 and d.textlength(w[:k], font=f) > width - (d.textlength(cur + " ", font=f) if cur else 0):
+                    k -= 1
+                if cur and k <= 1:
+                    out.append(cur); cur = ""
+                    continue
+                out.append((cur + " " + w[:k]).strip()); cur = ""; w = w[k:]
+            t = (cur + " " + w).strip()
+            if d.textlength(t, font=f) <= width:
+                cur = t
+            else:
+                out.append(cur); cur = w
+        if cur:
+            out.append(cur)
+    return out
+
+
+INFO_LINES = 6
+
+
+def render_info(p, n, page=0):
+    """Returns (image, pages). Pressing the key pages through the full command."""
     img = Image.new("RGB", (SZ, SZ), (22, 22, 26))
     d = ImageDraw.Draw(img)
     if not p:
         centered(d, "all clear", 56, font(24), (110, 110, 115))
-        return img
+        return img, 1
     scrum = p.get("stage") == "scrum"
     d.rectangle([0, 0, SZ - 1, 18], fill=(110, 90, 200) if scrum else COL["waiting"])
     if scrum:
         d.text((6, 1), "scrum reviewing", font=font(15), fill=(255, 255, 255))
-    f = font(16)
-    d.text((6, 22), f"{p['project']} · {p['tool']}"[:14], font=font(17), fill=(245, 166, 35))
-    for i, line in enumerate(wrap(d, p["summary"].replace("/", "/ "), f, SZ - 12, 5)):
-        d.text((6, 46 + i * 19), line.replace("/ ", "/"), font=f, fill=(235, 235, 235))
+    f = font(14)
+    d.text((6, 22), f"{p['project']} · {p['tool']}"[:15], font=font(17), fill=(245, 166, 35))
+    lines = cmd_lines(d, p["summary"], f, SZ - 12)
+    pages = max(1, -(-len(lines) // INFO_LINES))
+    page %= pages
+    for i, line in enumerate(lines[page * INFO_LINES:(page + 1) * INFO_LINES]):
+        d.text((6, 44 + i * 16), line, font=f, fill=(235, 235, 235))
     if n > 1:
-        d.text((SZ - 30, 4), f"+{n-1}", font=font(16), fill=(0, 0, 0))
-    return img
+        d.text((SZ - 30, 2), f"+{n-1}", font=font(16), fill=(0, 0, 0))
+    if pages > 1:
+        d.text((SZ - 34, SZ - 18), f"{page+1}/{pages}", font=font(14), fill=(160, 160, 170))
+    return img, pages
 
 
 # ---- plugin ------------------------------------------------------------------
@@ -177,6 +212,7 @@ class Plugin:
     def __init__(self, ws):
         self.ws, self.ctx, self.state, self.tick = ws, {}, {"agents": [], "pending": []}, 0
         self.last = {}
+        self.page, self.page_req, self.pages = 0, None, 1
 
     def action_kind(self, uuid):
         return uuid.rsplit(".", 1)[-1]
@@ -208,7 +244,11 @@ class Plugin:
                 n = sum(1 for a in ag if a["state"] == "waiting")
                 self.set_image(ctx, render_button("NEXT", f"{n} waiting" if n else "", (245, 166, 35), n > 0))
             elif k == "pending":
-                self.set_image(ctx, render_info(pend[0] if pend else None, len(pend)))
+                rid = pend[0]["id"] if pend else None
+                if rid != self.page_req:
+                    self.page_req, self.page = rid, 0
+                img, self.pages = render_info(pend[0] if pend else None, len(pend), self.page)
+                self.set_image(ctx, img)
 
     def poll_loop(self):
         while True:
@@ -254,6 +294,9 @@ class Plugin:
                             self.post("/focus", {"id": slots[i]["id"]})
                     elif k == "scrum":
                         self.post("/scrum/open", {})
+                    elif k == "pending":
+                        self.page = (self.page + 1) % max(1, self.pages)
+                        self.draw()
                     elif k == "next":
                         w = next((a for a in self.agent_slots() if a["state"] == "waiting"), None)
                         if w:
